@@ -33,7 +33,7 @@ async function notify(env, ref) {
   try {
     const response = await fetch('https://formsubmit.co/ajax/yczhanb@gmail.com', {
       method:'POST', body, headers:{Accept:'application/json',Origin:site,Referer:site+'/'},
-      signal:AbortSignal.timeout(90000), redirect:'error'
+      signal:AbortSignal.timeout(90000), redirect:'manual'
     });
     error = 'HTTP ' + response.status;
     if (response.ok) {
@@ -41,7 +41,11 @@ async function notify(env, ref) {
       const result = await response.json();
       if ([true,'true'].includes(result?.success) && !/activat|confirm your email/i.test(result.message || '')) error = null;
     }
-  } catch { /* Never log customer details or provider response bodies. */ }
+  } catch (err) {
+    if (error === 'network' && ['TimeoutError','TypeError','AbortError','Error'].includes(err.name)) {
+      error = 'network: ' + err.name;
+    }
+  }
   const delay = delays[row.attempts-1];
   await env.DB.prepare(`UPDATE inquiries SET notification=?, last_error=?,
     due=unixepoch()+?, accepted_at=CASE WHEN ?='accepted' THEN CURRENT_TIMESTAMP ELSE NULL END

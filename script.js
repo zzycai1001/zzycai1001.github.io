@@ -321,7 +321,7 @@ function inquiryPayload(values, reference) {
 }
 
 // Set only after the remote D1 schema and Worker are verified.
-const inquiryEndpoint = '';
+const inquiryEndpoint = 'https://cncshaft-inquiries.https-github-com-zzycai1001-zzycai1001-github.workers.dev/inquiries';
 async function sendInquiry(payload, signal) {
   if (payload._honey) throw new Error('Invalid submission');
   if (inquiryEndpoint) {
@@ -362,7 +362,12 @@ all('.elementor-form').forEach((form, index) => {
   provider.textContent = 'FormSubmit';
   provider.target = '_blank';
   provider.rel = 'noopener noreferrer';
-  note.replaceChildren(provider, ' · ' + alternative + ' ', link);
+  const storage = document.createElement('a');
+  storage.href = 'https://www.cloudflare.com/privacypolicy/';
+  storage.target = '_blank';
+  storage.rel = 'noopener noreferrer';
+  storage.textContent = 'Cloudflare D1';
+  note.replaceChildren(storage, ' / ', provider, ' · ' + alternative + ' ', link);
   const trap = document.createElement('input');
   trap.name = '_honey';
   trap.autocomplete = 'off';
