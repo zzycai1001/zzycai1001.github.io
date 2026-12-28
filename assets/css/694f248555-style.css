@@ -1,0 +1,23 @@
+/*
+Theme Name:     IndustryStock Theme Child
+Template:       industrystock
+Theme URI: https://iquickwebs.cn/
+Author: IndustryStock
+Author URI: https://iquickwebs.cn/
+Version:        1.0.5
+*/
+
+body {   
+    margin: 0px;
+    max-width: 100% !important;
+    overflow-x: hidden;
+}
+
+/* 去掉原生elementor 附加的按钮效果 */
+.ob-is-glider .swiper-button-next,.ob-is-glider .swiper-container-rtl .swiper-button-prev {
+    background-image: unset;
+}
+
+.ob-is-glider .swiper-button-prev, .ob-is-glider .swiper-container-rtl .swiper-button-next{
+    background-image: unset;
+}
