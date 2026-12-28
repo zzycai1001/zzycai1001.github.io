@@ -163,7 +163,7 @@ all('.woocommerce-product-gallery').forEach(gallery => {
 
 // Localized feedback shared by all catalog and contact forms.
 const inquiryText = {
-  en: ['Sending…', 'Thank you. Your inquiry was submitted.', 'Submission could not be confirmed. Please retry or email us directly.', 'Or email us'],
+  en: ['Sending…', 'Thank you. Your inquiry was submitted.', 'We couldn’t confirm submission. Your message may have arrived. You can send a copy by email with the same reference.', 'Or email us'],
   de: ['Wird gesendet…', 'Vielen Dank. Ihre Anfrage wurde übermittelt.', 'Der Versand konnte nicht bestätigt werden. Bitte erneut versuchen oder uns eine E-Mail schicken.', 'Oder per E-Mail'],
   es: ['Enviando…', 'Gracias. Su consulta se ha enviado.', 'No se pudo confirmar el envío. Inténtelo de nuevo o envíenos un correo.', 'O por correo electrónico'],
   fr: ['Envoi en cours…', 'Merci. Votre demande a été transmise.', 'Envoi non confirmé. Réessayez ou contactez-nous par e-mail.', 'Ou par e-mail'],
@@ -177,45 +177,135 @@ const inquiryText = {
 const [sending, submitted, unconfirmed, alternative] =
   inquiryText[document.documentElement.lang.split('-')[0]] || inquiryText.en;
 
-function enableInquiry(form, send) {
+const fallbackLabels = {
+  en: ['Open email draft', 'Save a copy', 'Still waiting for confirmation. Please keep this page open.'],
+  de: ['E-Mail öffnen', 'Kopie speichern', 'Bestätigung steht aus. Bitte lassen Sie diese Seite geöffnet.'],
+  es: ['Abrir correo', 'Guardar copia', 'Esperando confirmación. Mantenga abierta esta página.'],
+  fr: ['Ouvrir un e-mail', 'Enregistrer une copie', 'Confirmation en attente. Gardez cette page ouverte.'],
+  it: ['Apri e-mail', 'Salva copia', 'Conferma in attesa. Lascia aperta la pagina.'],
+  ru: ['Написать письмо', 'Сохранить копию', 'Ожидаем подтверждения. Не закрывайте страницу.'],
+  tr: ['E-posta oluştur', 'Kopyayı kaydet', 'Onay bekleniyor. Lütfen sayfayı açık tutun.'],
+  nl: ['E-mail opstellen', 'Kopie opslaan', 'Wachten op bevestiging. Houd deze pagina open.'],
+  cs: ['Otevřít e-mail', 'Uložit kopii', 'Čekáme na potvrzení. Nechte stránku otevřenou.'],
+  ar: ['فتح مسودة البريد', 'حفظ نسخة', 'بانتظار التأكيد. يرجى إبقاء الصفحة مفتوحة.']
+};
+const [composeLabel, saveLabel, waiting] =
+  fallbackLabels[document.documentElement.lang.split('-')[0]] || fallbackLabels.en;
+
+function enableInquiry(form, send, index) {
+  const note = form.querySelector('.mail-note');
   const status = document.createElement('p');
   status.className = 'inquiry-status';
   status.setAttribute('role', 'status');
-  const note = form.querySelector('.mail-note');
-  note.before(status);
+  const tools = document.createElement('div');
+  tools.className = 'inquiry-tools';
+  const compose = document.createElement('a');
+  compose.textContent = composeLabel;
+  const save = document.createElement('a');
+  save.textContent = saveLabel;
+  tools.append(compose, save);
+  tools.hidden = true;
+  note.before(status, tools);
   const button = form.querySelector('button[type=submit]');
-  const fields = all('input:not([type=hidden]),textarea', form);
+  const label = button.querySelector('.elementor-button-text') || button;
+  const original = label.textContent;
+  const fields = all('input:not([hidden]):not([type=hidden]),textarea', form);
+  const key = 'taiyuan.inquiry.' + location.pathname + ':' + index;
+  let reference = '';
+  let pending = false;
+  function draft(action, data) {
+    try {
+      if (action === 'clear') sessionStorage.removeItem(key);
+      if (action === 'save') sessionStorage.setItem(key, JSON.stringify(data));
+      if (action === 'load') return JSON.parse(sessionStorage.getItem(key));
+    } catch { /* Keep the form usable when browser storage is unavailable. */ }
+  }
+  function persist() {
+    const values = fields.map(f => f.value);
+    if (values.some(Boolean)) draft('save', { values, reference, time: Date.now() });
+    else draft('clear');
+  }
+  function show(state, text) {
+    status.dataset.state = state;
+    status.textContent = text ? text + (reference ? ' · ' + reference : '') : '';
+  }
+  function offerCopy(payload) {
+    const body = Object.entries(payload).filter(([k,v]) => !k.startsWith('_') && v)
+      .map(([k,v]) => k + ': ' + v).join('\r\n');
+    const subject = encodeURIComponent(payload._subject);
+    compose.href = 'mailto:' + inquiryMailbox + '?subject=' + subject + '&body=' + encodeURIComponent(body);
+    save.download = reference + '.txt';
+    save.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(body);
+    tools.hidden = false;
+  }
+  const previous = draft('load');
+  if (previous && Date.now() - previous.time < 3600000 && previous.values?.length === fields.length) {
+    fields.forEach((field,i) => field.value = previous.values[i]);
+    reference = previous.reference;
+    if (reference) {
+      show('unknown', unconfirmed);
+      offerCopy(inquiryPayload(new FormData(form), reference));
+    }
+  } else draft('clear');
+
+  form.addEventListener('input', () => {
+    if (pending) return;
+    reference = '';
+    show('', '');
+    tools.hidden = true;
+    compose.removeAttribute('href');
+    save.removeAttribute('href');
+    persist();
+  });
   form.addEventListener('submit', async event => {
     event.preventDefault();
-    if (button.disabled) return;
-    const values = new FormData(form);
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    if (pending || !form.reportValidity()) return;
+    if (!reference) reference = 'TY-' + Date.now().toString(36).toUpperCase() +
+      '-' + Math.random().toString(36).slice(2, 7).toUpperCase();
+    const payload = inquiryPayload(new FormData(form), reference);
+    persist();
+    pending = true;
     button.disabled = true;
+    label.textContent = sending;
     fields.forEach(field => field.readOnly = true);
-    status.textContent = sending;
+    show('pending', sending);
+    tools.hidden = true;
+    const controller = new AbortController();
+    const slow = setTimeout(() => {
+      show('pending', waiting);
+      offerCopy(payload);
+      compose.hidden = true;
+    }, 10000);
+    const timeout = setTimeout(() => controller.abort(), 90000);
     try {
-      await send(values, controller.signal);
+      await send(payload, controller.signal);
+      draft('clear');
       form.reset();
-      status.textContent = submitted;
+      show('success', submitted);
+      offerCopy(payload);
+      reference = '';
     } catch {
-      status.textContent = unconfirmed;
+      show('unknown', unconfirmed);
+      offerCopy(payload);
     } finally {
-      clearTimeout(timer);
+      clearTimeout(slow);
+      compose.hidden = false;
+      clearTimeout(timeout);
+      pending = false;
       fields.forEach(field => field.readOnly = false);
       button.disabled = false;
+      label.textContent = original;
     }
-  });
-  form.addEventListener('input', () => {
-    if (!button.disabled) status.textContent = '';
   });
 }
 
+
 const inquiryMailbox = "yczhanb@gmail.com";
 
-// Send only the seven inquiry fields and the public page path.
-async function sendInquiry(values, signal) {
-  const payload = {
+// Keep the same reference across unchanged manual retries and fallback email.
+function inquiryPayload(values, reference) {
+  return {
+    Reference: reference,
     name: values.get('form_fields[name]'),
     'Last name': values.get('form_fields[field_69935dd]'),
     email: values.get('form_fields[email]'),
@@ -224,17 +314,20 @@ async function sendInquiry(values, signal) {
     Company: values.get('form_fields[field_d906cac]'),
     message: values.get('form_fields[message]'),
     Page: location.origin + location.pathname,
-    _subject: 'CNCshaft inquiry - ' + document.title.slice(0, 100),
+    _subject: 'CNCshaft inquiry [' + reference + '] - ' + document.title.slice(0, 100),
     _template: 'table',
     _honey: values.get('_honey')
   };
+}
+
+async function sendInquiry(payload, signal) {
   if (payload._honey) throw new Error('Invalid submission');
   const response = await fetch('https://formsubmit.co/ajax/' + inquiryMailbox, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    headers: { Accept: 'application/json' },
     credentials: 'omit',
     referrerPolicy: 'origin',
-    body: JSON.stringify(payload),
+    body: new URLSearchParams(payload),
     signal
   });
   if (!response.ok) throw new Error('Inquiry service unavailable');
@@ -244,7 +337,7 @@ async function sendInquiry(values, signal) {
   }
 }
 
-all('.elementor-form').forEach(form => {
+all('.elementor-form').forEach((form, index) => {
   const note = form.querySelector('.mail-note');
   const link = document.createElement('a');
   link.href = 'mailto:' + inquiryMailbox;
@@ -261,6 +354,6 @@ all('.elementor-form').forEach(form => {
   trap.tabIndex = -1;
   trap.hidden = true;
   form.append(trap);
-  enableInquiry(form, sendInquiry);
+  enableInquiry(form, sendInquiry, index);
 });
 
