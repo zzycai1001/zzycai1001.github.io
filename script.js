@@ -161,16 +161,106 @@ all('.woocommerce-product-gallery').forEach(gallery => {
   show(0);
 });
 
-all('.elementor-form').forEach(form => {
-  form.addEventListener('submit', event => {
+// Localized feedback shared by all catalog and contact forms.
+const inquiryText = {
+  en: ['Sending…', 'Thank you. Your inquiry was submitted.', 'Submission could not be confirmed. Please retry or email us directly.', 'Or email us'],
+  de: ['Wird gesendet…', 'Vielen Dank. Ihre Anfrage wurde übermittelt.', 'Der Versand konnte nicht bestätigt werden. Bitte erneut versuchen oder uns eine E-Mail schicken.', 'Oder per E-Mail'],
+  es: ['Enviando…', 'Gracias. Su consulta se ha enviado.', 'No se pudo confirmar el envío. Inténtelo de nuevo o envíenos un correo.', 'O por correo electrónico'],
+  fr: ['Envoi en cours…', 'Merci. Votre demande a été transmise.', 'Envoi non confirmé. Réessayez ou contactez-nous par e-mail.', 'Ou par e-mail'],
+  it: ['Invio in corso…', 'Grazie. La richiesta è stata inviata.', 'Invio non confermato. Riprova o scrivici via e-mail.', 'Oppure via e-mail'],
+  ru: ['Отправка…', 'Спасибо. Ваш запрос отправлен.', 'Не удалось подтвердить отправку. Повторите попытку или напишите нам.', 'Электронная почта'],
+  tr: ['Gönderiliyor…', 'Teşekkürler. Talebiniz iletildi.', 'Gönderim doğrulanamadı. Lütfen tekrar deneyin veya bize e-posta gönderin.', 'E-posta'],
+  nl: ['Bezig met verzenden…', 'Bedankt. Uw aanvraag is verzonden.', 'Verzending niet bevestigd. Probeer het opnieuw of mail ons.', 'Of mail ons'],
+  cs: ['Odesílání…', 'Děkujeme. Poptávka byla odeslána.', 'Odeslání se nepodařilo potvrdit. Zkuste to znovu nebo nám napište.', 'Nebo e-mailem'],
+  ar: ['جارٍ الإرسال…', 'شكرًا لك. تم إرسال استفسارك.', 'تعذر تأكيد الإرسال. حاول مجددًا أو راسلنا عبر البريد الإلكتروني.', 'أو راسلنا على']
+};
+const [sending, submitted, unconfirmed, alternative] =
+  inquiryText[document.documentElement.lang.split('-')[0]] || inquiryText.en;
+
+function enableInquiry(form, send) {
+  const status = document.createElement('p');
+  status.className = 'inquiry-status';
+  status.setAttribute('role', 'status');
+  const note = form.querySelector('.mail-note');
+  note.before(status);
+  const button = form.querySelector('button[type=submit]');
+  const fields = all('input:not([type=hidden]),textarea', form);
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    const lines = all('input, textarea', form).map(field => {
-      const label = field.labels[0]?.textContent.trim() || field.name;
-      return label + ': ' + field.value;
-    });
-    lines.push('', location.href);
-    const subject = 'Inquiry - ' + document.title;
-    location.href = form.action + '?subject=' + encodeURIComponent(subject) +
-      '&body=' + encodeURIComponent(lines.join('\r\n'));
+    if (button.disabled) return;
+    const values = new FormData(form);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    button.disabled = true;
+    fields.forEach(field => field.readOnly = true);
+    status.textContent = sending;
+    try {
+      await send(values, controller.signal);
+      form.reset();
+      status.textContent = submitted;
+    } catch {
+      status.textContent = unconfirmed;
+    } finally {
+      clearTimeout(timer);
+      fields.forEach(field => field.readOnly = false);
+      button.disabled = false;
+    }
   });
+  form.addEventListener('input', () => {
+    if (!button.disabled) status.textContent = '';
+  });
+}
+
+const inquiryMailbox = "3044556808@qq.com";
+
+// Send only the seven inquiry fields and the public page path.
+async function sendInquiry(values, signal) {
+  const payload = {
+    name: values.get('form_fields[name]'),
+    'Last name': values.get('form_fields[field_69935dd]'),
+    email: values.get('form_fields[email]'),
+    Country: values.get('form_fields[field_b4811a7]'),
+    Phone: values.get('form_fields[field_029147d]'),
+    Company: values.get('form_fields[field_d906cac]'),
+    message: values.get('form_fields[message]'),
+    Page: location.origin + location.pathname,
+    _subject: 'CNCshaft inquiry - ' + document.title.slice(0, 100),
+    _template: 'table',
+    _honey: values.get('_honey')
+  };
+  if (payload._honey) throw new Error('Invalid submission');
+  const response = await fetch('https://formsubmit.co/ajax/' + inquiryMailbox, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    credentials: 'omit',
+    referrerPolicy: 'origin',
+    body: JSON.stringify(payload),
+    signal
+  });
+  if (!response.ok) throw new Error('Inquiry service unavailable');
+  const data = await response.json();
+  if ((data.success !== true && data.success !== 'true') || /activat|confirm your email/i.test(data.message || '')) {
+    throw new Error('Submission unconfirmed');
+  }
+}
+
+all('.elementor-form').forEach(form => {
+  const note = form.querySelector('.mail-note');
+  const link = document.createElement('a');
+  link.href = 'mailto:' + inquiryMailbox;
+  link.textContent = inquiryMailbox;
+  const provider = document.createElement('a');
+  provider.href = 'https://formsubmit.co/privacy.pdf';
+  provider.textContent = 'FormSubmit';
+  provider.target = '_blank';
+  provider.rel = 'noopener noreferrer';
+  note.replaceChildren(provider, ' · ' + alternative + ' ', link);
+  const trap = document.createElement('input');
+  trap.name = '_honey';
+  trap.autocomplete = 'off';
+  trap.tabIndex = -1;
+  trap.hidden = true;
+  form.append(trap);
+  enableInquiry(form, sendInquiry);
 });
+
