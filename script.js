@@ -211,7 +211,7 @@ function enableInquiry(form, send) {
   });
 }
 
-const inquiryMailbox = "3044556808@qq.com";
+const inquiryMailbox = "yczhanb@gmail.com";
 
 // Send only the seven inquiry fields and the public page path.
 async function sendInquiry(values, signal) {
