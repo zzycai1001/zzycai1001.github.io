@@ -1,33 +1,24 @@
-# CNCshaft 询盘数据库
+# CNCshaft 询盘管理
 
-网站只公开写入接口。客户资料存入 D1 后即返回编号。工作人员通过 Cloudflare 登录后的 D1 控制台查阅，前端没有读取接口、管理口令或数据库密钥。使用有权限的个人账号并启用两步验证。不要把数据库导出文件放入公开仓库。
+Worker 在 /inquiries 接收官网表单，D1 写入成功才返回编号。/admin 是独立的中文管理入口。静态页面不含管理密钥。管理操作必须登录，浏览器会话最长 8 小时，使用后点击退出。
 
-## 本地验证
+## 日常操作
 
-在本目录用 Node 24 运行 `node check.mjs`。测试使用临时 SQLite 和模拟发信。使用 Wrangler 4 本地开发时将 wrangler.example.toml 复制为 wrangler.toml，填入本地占位 UUID，删除 triggers 段。用 `wrangler d1 execute cncshaft-inquiries --local --file schema.sql` 初始化本地库。仅使用虚构资料。本地数据不会自动上传。
+- 使用绑定 Windows 用户的本地启动工具打开后台并粘贴管理密钥。只在本项目的 workers.dev 后台使用。不要把管理密钥、导出表格或数据库备份放入网站或提交到 Git。
+- 输入客户姓名、国家、邮箱、电话、公司、编号、网址或询盘内容后点击搜索。筛选跟进状态、通知状态，选择记录查看详情。修改跟进状态立即保存。标为垃圾询盘后暂停尚未领取的通知。
+- Excel 导出包含当前查询匹配的所有页。客户输入按文本写入。后台和 Excel 显示北京时间，数据库存 UTC。
+- pending 等待发送，sending 处理中，accepted 代表发送服务已接受，failed 需要人工处理。请定期在后台查阅新询盘。邮件不能代替数据库。
 
-## 在已授权的 Cloudflare 账户部署
+## Gmail 通知
 
-1. 通过 Wrangler 登录并确认目标账户。执行 `wrangler d1 create cncshaft-inquiries`。已创建的库直接复用。
-2. **重新从 wrangler.example.toml 生成 wrangler.toml**，填写实际 database_id，并保留每分钟定时任务。检查当前账户及额度。不要提交本地配置。
-3. 执行 `wrangler d1 execute cncshaft-inquiries --remote --file schema.sql`，再执行 `wrangler deploy`。使用生成的 workers.dev 地址，无需迁移域名。
-4. 经授权后用虚构数据从网站来源发起一次 POST。核对远端 inbox、定时任务、FormSubmit 激活情况和 Gmail 实际收件。确认隐私告知、服务商及数据保留期限。失败时保留旧入口。
-5. 将根目录 script.js 的 inquiryEndpoint 设为完整的 https://实际子域.workers.dev/inquiries 地址。更新所有 HTML 的 script.js?v=inquiry3 版本号并发布。检查桌面及移动表单、重复请求和数据库记录。回退时清空入口并再次更新版本号，保留已入库数据。
+在收件人自己的 Google 账户新建私有 Apps Script 项目，复制 GoogleMail.gs 的完整内容，保存，选 setup 并授权运行一次。项目无需发布为 Web 应用。不要与其他用户共享该项目。脚本使用 Google 用户属性保存随机凭据，执行日志只显示配对指纹。
 
-## 每日查看
+在后台的邮件设置中粘贴自己脚本日志里的 64 位配对指纹并保存。只配对自己控制的项目。脚本每分钟连接一次，首次验证成功后自动切换。刷新并在邮件设置中查看 Gmail 上次连接时间。切换前沿用 FormSubmit，切换后原定时任务不再认领新记录。已在发送中的旧任务可能完成。切换后不会自动回退到 FormSubmit。
 
-进入 D1 中的 cncshaft-inquiries，打开 Console。时间为 UTC。
+每批最多 25 个编号，只包含编号和后台链接。Google 邮件额度耗尽时继续排队。发信异常按 5、15、60、180、360、720 分钟延迟重试，7 次失败需人工处理。脚本会重试未确认的回执。中断超过 10 分钟后任务可重新领取，仍可能收到重复提醒，按编号核对。若长时间没有连接，检查 Apps Script 的触发器和执行记录。手动停止脚本后通知会等待，D1 继续接收询盘。
 
-~~~sql
-SELECT * FROM inbox ORDER BY received_at DESC LIMIT 100;
-SELECT * FROM inbox WHERE status='new' OR notification='failed' ORDER BY received_at DESC;
-~~~
+## 维护
 
-在 inquiries 表中按 reference 核实后，将 status 改为 contacted、closed 或 spam。不要依赖邮件筛选客户。pending 等待通知，sending 正在处理，accepted 只说明 FormSubmit 确认接收，failed 需要人工处理。连续失败后分别等待 5、15、60、180、360、720 分钟，最多正常尝试 7 次。服务商超时后有可能重复发信，按编号核对。恢复服务后可按编号手动重新排队。
+在 inquiry-service 下运行 node check.mjs 进行模拟验证。使用 wrangler.example.toml 配置本机 wrangler.toml。D1 需按顺序初始化 schema.sql 与 management.sql。用随机 32 字节转小写 hex 作为管理员密钥，D1 owner_config.key_digest 只保存该字符串的 SHA-256 小写 hex 摘要。更换管理员密钥时同步清空 owner_session 并妥善更新本机保管的密钥。操作权限只授予管理员。
 
-~~~sql
-UPDATE inquiries SET notification='pending', attempts=0, due=unixepoch(), last_error=NULL
- WHERE reference='替换为询盘编号' AND notification='failed' AND status!='spam';
-~~~
-
-每分钟最多处理 5 条。监控 Worker 错误、待发送积压、D1 使用量并定期做受控备份。限流与隐藏字段不能完全阻挡垃圾信息。若出现滥用，应加服务器验证的验证码。数据库不可用时网页保持草稿并提供备用邮件入口。未进入数据库的旧询盘需单独查 FormSubmit 归档。
+在该目录执行 wrangler deploy。构建步骤运行 node build.mjs，把指定的公开静态资源打包。测试环境请使用独立的本地数据库和模拟通知。迁移域名时同时更新 script.js 的入口和 GoogleMail.gs 的 SERVER。

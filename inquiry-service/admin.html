@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>询盘管理 · CNCshaft</title>
+  <link rel="stylesheet" href="/admin.css">
+  <script type="module" src="/admin.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg aria-hidden="true" viewBox="0 0 60 34" width="50" height="30" fill="none">
+        <path fill="currentColor" d="M3 13h6V9h6V5h8v4h21v3h11l3 3v4l-3 3H44v3H23v4h-8v-4H9v-4H3z"/>
+        <path stroke="#112c3d" stroke-width="1.5" d="M15 8v18m8-18v18m21-17v16m-35-12v8M3 17h55"/>
+        <path stroke="#5dd1c3" stroke-width="2" d="M25 5h16M25 29h16"/>
+      </svg>
+      <span>CNCshaft</span>
+    </div>
+    <div id="actions" hidden>
+      <button id="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>邮件设置</button>
+      <button id="logout">退出</button>
+    </div>
+  </header>
+  <div id="boot" class="center" role="status">正在连接询盘库…</div>
+  <noscript>请允许浏览器运行 JavaScript 后重新打开后台。</noscript>
+  <section id="auth" class="center" hidden>
+    <form id="login">
+      <svg class="drawing" viewBox="0 0 400 115" aria-hidden="true" fill="none" stroke="currentColor">
+        <path d="M0 58h400" stroke-dasharray="25 4 3 4"/>
+        <path stroke-width="2" d="M38 45h32v-7h40V24h24v9h150v6h39v5h33l6 6v16l-6 6h-33v5h-39v6H134v9h-24V78H70v-7H38l-4-4V49z"/>
+        <path d="M38 45v26m32-26v26m40-33v40m24-45v50m150-44v38m39-33v28m33-28v28M34 40V9m328 32V9M34 15h328m-332 4 8-8m320 8 8-8M110 99h174m-174-5v10m174-17v17m-178-1 8-8m166 8 8-8M175 40h57a4 4 0 0 1 0 8h-57a4 4 0 0 1 0-8"/>
+      </svg>
+      <h1>询盘管理</h1>
+      <label for="key">管理密钥</label>
+      <input type="password" id="key" required maxlength="256" autocomplete="current-password" placeholder="粘贴管理密钥">
+      <p class="hint">使用本机的密钥复制工具获取密钥。</p>
+      <button class="primary">登录后台</button>
+      <p id="loginError" role="alert"></p>
+    </form>
+  </section>
+  <main id="workspace" hidden>
+    <section id="inbox" aria-label="询盘列表">
+      <div class="controls">
+        <div class="line">
+          <h1>询盘管理</h1>
+          <button id="refresh" aria-label="刷新询盘" title="刷新询盘"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 7M20 4v7h-7"/></svg></button>
+          <button id="export" class="primary" title="导出所有符合当前筛选条件的询盘"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>导出 Excel</button>
+        </div>
+        <form id="search">
+          <input id="query" type="search" maxlength="300" autocomplete="off" placeholder="搜索客户、公司、编号或正文" aria-label="搜索询盘">
+          <button aria-label="搜索" title="搜索"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg></button>
+        </form>
+        <div class="filters">
+          <select id="status" aria-label="筛选跟进状态"><option value="">全部跟进状态</option></select>
+          <select id="mail" aria-label="筛选邮件状态"><option value="">全部邮件状态</option></select>
+        </div>
+      </div>
+      <div id="items" tabindex="-1"></div>
+      <footer>
+        <span id="count" role="status"></span>
+        <button id="prev">上一页</button>
+        <button id="next">下一页</button>
+      </footer>
+    </section>
+    <section id="reader" aria-label="询盘详情">
+      <div id="placeholder" class="center">选择一条询盘查看详情</div>
+      <article id="detail" hidden>
+        <button id="back">‹ 返回列表</button>
+        <div class="meta"><span id="reference"></span><span id="received"></span></div>
+        <div class="line identity">
+          <div>
+            <h2 id="name" tabindex="-1" dir="auto"></h2>
+            <p id="company" dir="auto"></p>
+          </div>
+          <label class="track">跟进状态<select id="follow"></select></label>
+        </div>
+        <dl>
+          <dt>邮箱</dt><dd><a id="email"></a></dd>
+          <dt>电话</dt><dd id="phone"></dd>
+          <dt>来源</dt><dd><a id="source" target="_blank" rel="noopener noreferrer"></a></dd>
+        </dl>
+        <div class="line">
+          <h3>询盘内容</h3>
+          <a class="reply" id="reply"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 4-8 7 8 7v-5c6 0 9 1 12 6-1-8-5-11-12-11z"/></svg>回复客户</a>
+        </div>
+        <p id="message" dir="auto"></p>
+        <section class="delivery">
+          <h3>邮件通知 <span id="notification"></span></h3>
+          <p id="history"></p>
+        </section>
+      </article>
+    </section>
+  </main>
+  <div id="notice" role="status" hidden></div>
+  <dialog id="pair" aria-labelledby="pairTitle">
+    <div class="line"><h2 id="pairTitle">邮件设置</h2><button id="cancel" aria-label="关闭">×</button></div>
+    <p id="service"></p>
+    <ol>
+      <li>复制<a href="/setup.txt" target="_blank" rel="noopener noreferrer">通知脚本</a>，在 <a href="https://script.google.com/home" target="_blank" rel="noopener noreferrer">Google Apps Script</a> 新建项目并粘贴代码。</li>
+      <li>保存，运行 <b>setup</b> 并完成授权。将执行日志中的 64 位指纹粘贴到下方。</li>
+    </ol>
+    <form id="link">
+      <label for="fingerprint">Google 脚本配对指纹</label>
+      <input id="fingerprint" required autocomplete="off" spellcheck="false" pattern="[a-f0-9]{64}" title="64 位小写十六进制字符" placeholder="请输入 64 位指纹">
+      <p class="hint">首次连接成功后会自动切换到 Gmail。</p>
+      <button class="primary">保存配对指纹</button>
+      <p id="pairResult" role="status"></p>
+    </form>
+  </dialog>
+</body>
+</html>

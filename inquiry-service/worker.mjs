@@ -24,7 +24,9 @@ async function notify(env, ref) {
   const row = await env.DB.prepare(`UPDATE inquiries
     SET notification='sending', attempts=attempts+1, due=unixepoch()+300
     WHERE reference=? AND notification IN ('pending','sending')
-      AND due<=unixepoch() AND status!='spam' RETURNING *`).bind(ref).first();
+      AND due<=unixepoch() AND status!='spam'
+      AND NOT EXISTS (SELECT 1 FROM owner_config WHERE mail_digest IS NOT NULL)
+      RETURNING *`).bind(ref).first();
   if (!row) return;
   const fields = Object.fromEntries(keys.map((key,i) => [key,row[columns[i]]]));
   const body = new URLSearchParams({...fields, Reference:ref, _template:'table',
@@ -95,6 +97,8 @@ export default {
     } catch { return reply(503); }
   },
   async scheduled(event,env) {
+    // Never forward a customer's details to the old provider after the Gmail handover.
+    if (await env.DB.prepare('SELECT 1 FROM owner_config WHERE mail_digest IS NOT NULL').first()) return;
     const {results} = await env.DB.prepare(`SELECT reference FROM inquiries
       WHERE notification IN ('pending','sending') AND due<=unixepoch()
         AND status!='spam' ORDER BY due LIMIT 5`).all();

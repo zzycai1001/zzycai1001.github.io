@@ -4,6 +4,7 @@ images/materials/
 images/products/
 
 inquiry-service/wrangler.toml
+inquiry-service/assets.generated.mjs
 **/.wrangler/
 **/.dev.vars*
 **/.env*
