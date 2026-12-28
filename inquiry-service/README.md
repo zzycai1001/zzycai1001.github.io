@@ -22,3 +22,7 @@ Worker 在 /inquiries 接收官网表单，D1 写入成功才返回编号。/adm
 在 inquiry-service 下运行 node check.mjs 进行模拟验证。使用 wrangler.example.toml 配置本机 wrangler.toml。D1 需按顺序初始化 schema.sql 与 management.sql。用随机 32 字节转小写 hex 作为管理员密钥，D1 owner_config.key_digest 只保存该字符串的 SHA-256 小写 hex 摘要。更换管理员密钥时同步清空 owner_session 并妥善更新本机保管的密钥。操作权限只授予管理员。
 
 在该目录执行 wrangler deploy。构建步骤运行 node build.mjs，把指定的公开静态资源打包。测试环境请使用独立的本地数据库和模拟通知。迁移域名时同时更新 script.js 的入口和 GoogleMail.gs 的 SERVER。
+
+## 本机入口
+
+在这台已授权的 Windows 电脑上双击 work/OpenInbox.cmd。入口只监听回环地址，使用一次性启动链接及最长 8 小时的本机会话。保留命令窗口，使用后点退出并关闭窗口。本机版通过项目安装的 Wrangler 访问与云端相同的 D1，依赖有效的本机 Cloudflare 授权及网络连接。不要分享本机账号或电脑操作权限。启动文件包含本机应用路径，未提交到 Git。

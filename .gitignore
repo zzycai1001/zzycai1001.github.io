@@ -8,3 +8,4 @@ inquiry-service/assets.generated.mjs
 **/.wrangler/
 **/.dev.vars*
 **/.env*
+inquiry-service/__pycache__/
