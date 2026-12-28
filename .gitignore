@@ -2,3 +2,8 @@ work/
 outputs/
 images/materials/
 images/products/
+
+inquiry-service/wrangler.toml
+**/.wrangler/
+**/.dev.vars*
+**/.env*

@@ -261,7 +261,7 @@ function enableInquiry(form, send, index) {
     event.preventDefault();
     if (pending || !form.reportValidity()) return;
     if (!reference) reference = 'TY-' + Date.now().toString(36).toUpperCase() +
-      '-' + Math.random().toString(36).slice(2, 7).toUpperCase();
+      '-' + Array.from(crypto.getRandomValues(new Uint8Array(12)), n => n.toString(16).padStart(2, '0')).join('').toUpperCase();
     const payload = inquiryPayload(new FormData(form), reference);
     persist();
     pending = true;
@@ -320,8 +320,23 @@ function inquiryPayload(values, reference) {
   };
 }
 
+// Set only after the remote D1 schema and Worker are verified.
+const inquiryEndpoint = '';
 async function sendInquiry(payload, signal) {
   if (payload._honey) throw new Error('Invalid submission');
+  if (inquiryEndpoint) {
+    const response = await fetch(inquiryEndpoint, {
+      method: 'POST', credentials: 'omit', redirect: 'error',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload), signal
+    });
+    if (!response.ok) throw new Error('Storage unavailable');
+    const receipt = await response.json();
+    if (receipt.saved !== true || receipt.reference !== payload.Reference) {
+      throw new Error('Storage unconfirmed');
+    }
+    return;
+  }
   const response = await fetch('https://formsubmit.co/ajax/' + inquiryMailbox, {
     method: 'POST',
     headers: { Accept: 'application/json' },
